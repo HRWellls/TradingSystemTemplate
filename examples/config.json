@@ -1,0 +1,381 @@
+{
+  "schemaVersion": 1,
+  "portfolio": {
+    "currency": "CNY",
+    "totalTarget": 120000,
+    "assets": [
+      {
+        "id": "stocks",
+        "name": "股票",
+        "ratio": 40,
+        "color": "#3b6ee8",
+        "link": "/stocks.html"
+      },
+      {
+        "id": "bonds",
+        "name": "债券",
+        "ratio": 30,
+        "color": "#16a681",
+        "link": "/bonds.html"
+      },
+      {
+        "id": "cash",
+        "name": "现金",
+        "ratio": 12,
+        "color": "#2baed1",
+        "link": "/cash.html"
+      },
+      {
+        "id": "gold",
+        "name": "黄金",
+        "ratio": 8,
+        "color": "#e3a018",
+        "link": "/gold.html"
+      },
+      {
+        "id": "strategies",
+        "name": "多策略",
+        "ratio": 10,
+        "color": "#8b63d9",
+        "link": "/strategies.html"
+      }
+    ]
+  },
+  "instruments": {
+    "demo-equity": {
+      "code": "990001",
+      "name": "示例权益基金",
+      "shortName": "示例权益基金",
+      "currency": "CNY",
+      "market": "CN",
+      "instrumentType": "mutualFund"
+    },
+    "990002": {
+      "code": "990002",
+      "name": "示例利率债基金",
+      "shortName": "示例利率债基金",
+      "currency": "CNY",
+      "market": "CN",
+      "instrumentType": "mutualFund"
+    },
+    "990003": {
+      "code": "990003",
+      "name": "示例信用债基金",
+      "shortName": "示例信用债基金",
+      "currency": "CNY",
+      "market": "CN",
+      "instrumentType": "mutualFund"
+    },
+    "990009": {
+      "code": "990009",
+      "name": "示例到期前债券基金",
+      "shortName": "示例到期前债券基金",
+      "currency": "CNY",
+      "market": "CN",
+      "instrumentType": "mutualFund"
+    },
+    "demo-gold": {
+      "code": "990004",
+      "name": "示例黄金基金",
+      "shortName": "示例黄金基金",
+      "currency": "CNY",
+      "market": "CN",
+      "instrumentType": "mutualFund"
+    },
+    "demo-event": {
+      "code": "990005",
+      "name": "示例事件基金",
+      "shortName": "示例事件基金",
+      "currency": "CNY",
+      "market": "CN",
+      "instrumentType": "mutualFund"
+    },
+    "demo-entry": {
+      "code": "990006",
+      "name": "示例门槛基金",
+      "shortName": "示例门槛基金",
+      "currency": "CNY",
+      "market": "CN",
+      "instrumentType": "mutualFund"
+    },
+    "demo-swing-a": {
+      "code": "990007",
+      "name": "示例点位基金 A",
+      "shortName": "示例点位基金 A",
+      "currency": "CNY",
+      "market": "CN",
+      "instrumentType": "mutualFund"
+    },
+    "demo-swing-b": {
+      "code": "990008",
+      "name": "示例点位基金 B",
+      "shortName": "示例点位基金 B",
+      "currency": "CNY",
+      "market": "CN",
+      "instrumentType": "mutualFund"
+    }
+  },
+  "strategies": {
+    "daily": {
+      "strategy": "linearDrawdownDca",
+      "dailyAmount": 12,
+      "dailyCurrency": "CNY",
+      "step": 4,
+      "maxMultiple": 3,
+      "topups": [
+        [
+          8,
+          110
+        ],
+        [
+          12,
+          230
+        ],
+        [
+          16,
+          480
+        ]
+      ]
+    },
+    "event": {
+      "strategy": "eventBuy",
+      "drawdownLookback": 80,
+      "entryDrawdown": 3,
+      "drawdownStep": 2,
+      "baseBuyAmount": 120,
+      "buyAmountMode": "linear",
+      "amountIncrement": 80,
+      "oncePerTierPerCycle": true
+    },
+    "threshold": {
+      "strategy": "entryDrawdownDca",
+      "entryDrawdown": 9,
+      "drawdownStep": 4,
+      "baseAmount": 18,
+      "dailyCurrency": "CNY"
+    },
+    "points": {
+      "strategy": "smileCurveSwing",
+      "indexCode": "990100",
+      "indexName": "虚构指数",
+      "entryLevel": 1050,
+      "entryInclusive": true,
+      "stepPercent": 35,
+      "stepMode": "points",
+      "baseAmount": 13,
+      "dailyCurrency": "CNY",
+      "maxMultiple": 4,
+      "takeProfitLevels": [
+        {
+          "level": 1125,
+          "portion": 25
+        },
+        {
+          "level": 1175,
+          "portion": 25
+        },
+        {
+          "level": 1250,
+          "portion": 50
+        }
+      ]
+    },
+    "percent": {
+      "strategy": "smileCurveSwing",
+      "indexCode": "990100",
+      "indexName": "虚构指数",
+      "entryLevel": 980,
+      "entryInclusive": false,
+      "stepPercent": 3,
+      "baseAmount": 16,
+      "dailyCurrency": "CNY",
+      "takeProfitLevels": [
+        {
+          "level": 1010,
+          "portion": 20
+        },
+        {
+          "level": 1080,
+          "portion": 30
+        },
+        {
+          "level": 1160,
+          "portion": 50
+        }
+      ]
+    }
+  },
+  "stockFunds": {
+    "usdCnyBudgetRate": 7.2,
+    "budgetTradingDays": 245,
+    "items": [
+      {
+        "id": "demo-equity",
+        "instrumentId": "demo-equity",
+        "weight": 100,
+        "region": "示例市场",
+        "strategyId": "daily"
+      }
+    ]
+  },
+  "multiStrategy": {
+    "items": [
+      {
+        "id": "demo-event",
+        "instrumentId": "demo-event",
+        "group": "longTerm",
+        "strategyId": "event"
+      },
+      {
+        "id": "demo-entry",
+        "instrumentId": "demo-entry",
+        "group": "longTerm",
+        "strategyId": "threshold"
+      },
+      {
+        "id": "demo-swing-a",
+        "instrumentId": "demo-swing-a",
+        "group": "swingOpportunity",
+        "strategyId": "points"
+      },
+      {
+        "id": "demo-swing-b",
+        "instrumentId": "demo-swing-b",
+        "group": "swingOpportunity",
+        "strategyId": "percent"
+      }
+    ],
+    "usdReserves": []
+  },
+  "bonds": {
+    "temperature": {
+      "lookbackDays": 120,
+      "historyYears": 4,
+      "drawdownWeight": 70,
+      "yieldWeight": 30,
+      "fundConfirmationPercentile": 75,
+      "tranches": [
+        {
+          "tier": 1,
+          "opportunityScore": 72,
+          "drawdownPercentile": 82,
+          "portion": 30
+        },
+        {
+          "tier": 2,
+          "opportunityScore": 87,
+          "drawdownPercentile": 92,
+          "portion": 70
+        }
+      ],
+      "benchmarks": {
+        "rate": {
+          "indexCategory": "示例利率债基准",
+          "segments": [
+            "1-3年"
+          ]
+        },
+        "credit": {
+          "indexCategory": "示例信用债基准",
+          "segments": [
+            "3-5年"
+          ]
+        },
+        "legacy": {
+          "indexCategory": "示例历史基准",
+          "segments": [
+            "5-7年"
+          ]
+        }
+      }
+    },
+    "categories": [
+      {
+        "id": "rate",
+        "title": "示例利率债",
+        "duration": "1-3年",
+        "riskType": "利率债",
+        "color": "#2878a5",
+        "funds": [
+          {
+            "id": "990002",
+            "instrumentId": "990002",
+            "ratio": 65
+          }
+        ]
+      },
+      {
+        "id": "credit",
+        "title": "示例信用债",
+        "duration": "3-5年",
+        "riskType": "信用债",
+        "color": "#d4a135",
+        "funds": [
+          {
+            "id": "990003",
+            "instrumentId": "990003",
+            "ratio": 35
+          }
+        ]
+      },
+      {
+        "id": "legacy",
+        "title": "示例停用债券",
+        "duration": "5-7年",
+        "riskType": "利率债",
+        "color": "#6d7780",
+        "funds": [
+          {
+            "id": "990009",
+            "instrumentId": "990009",
+            "ratio": 0,
+            "enabled": false
+          }
+        ]
+      }
+    ]
+  },
+  "cash": {
+    "deposits": [
+      {
+        "id": "demo-term",
+        "name": "示例一年期",
+        "ratio": 100,
+        "termYears": 1,
+        "annualRate": 1.2,
+        "renewal": "到期复核",
+        "color": "#2878a5"
+      }
+    ]
+  },
+  "gold": {
+    "items": [
+      {
+        "id": "demo-gold",
+        "instrumentId": "demo-gold",
+        "weight": 100
+      }
+    ],
+    "temperature": {
+      "minimumHistoryYears": 20,
+      "cacheHours": 24,
+      "baseDailyAmount": 9,
+      "realGoldTrendYears": 11,
+      "gdpTrendYears": 12,
+      "drawdownYears": 6,
+      "weights": {
+        "realGold": 20,
+        "gdpTrend": 25,
+        "realYield": 20,
+        "dollar": 20,
+        "centralBank": 15
+      },
+      "demandObservation": {
+        "asOf": "2025-09-30",
+        "centralBankDemandTonnes": 170,
+        "period": "虚构季度",
+        "sourceUrl": "https://example.com/"
+      }
+    }
+  }
+}

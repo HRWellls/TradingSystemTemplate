@@ -1,0 +1,58 @@
+{
+  "schemaVersion": 1,
+  "asOf": "2025-12-31",
+  "exchangeRates": {
+    "USD_CNY": 7.1
+  },
+  "stocks": {
+    "funds": {
+      "demo-equity": {
+        "holding": 2400,
+        "totalProfit": 50
+      }
+    },
+    "longTerm": {
+      "securities": []
+    }
+  },
+  "bonds": {
+    "990002": {
+      "holding": 5000,
+      "totalProfit": 100
+    },
+    "990003": {
+      "holding": 1800,
+      "totalProfit": 50
+    },
+    "990009": {
+      "holding": 300,
+      "totalProfit": 0
+    }
+  },
+  "cash": {
+    "demo-term": {
+      "currency": "CNY",
+      "deposits": []
+    }
+  },
+  "gold": {
+    "demo-gold": {
+      "holding": 380,
+      "totalProfit": 10
+    }
+  },
+  "strategies": {
+    "demo-event": {
+      "holding": 200,
+      "totalProfit": 0
+    },
+    "demo-entry": {
+      "holding": 0,
+      "totalProfit": 0
+    },
+    "demo-swing-a": {
+      "holding": 0,
+      "totalProfit": 0
+    }
+  }
+}

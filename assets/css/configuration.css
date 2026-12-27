@@ -1,0 +1,75 @@
+.config-main {
+  width: min(900px, 100%);
+  margin: 28px auto;
+  padding: 0 16px 32px;
+}
+
+.config-main h1 { margin: 0 0 18px; font-size: 1.8rem; }
+.config-main h2 { margin: 0 0 14px; font-size: 1rem; }
+.config-main form, #preview {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: clamp(14px, 3vw, 26px);
+  box-shadow: var(--shadow);
+}
+.config-main fieldset { min-width: 0; margin: 0; padding: 0; border: 0; }
+.config-main [hidden] { display: none; }
+.config-main label { display: block; min-width: 0; font-size: .875rem; }
+.config-main .mode-label { max-width: 260px; }
+.config-section { border-top: 1px solid var(--line); margin-top: 19px; padding-top: 19px; }
+.config-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 18px; }
+.config-grid + .config-grid { margin-top: 12px; }
+.wide-field { grid-column: 1 / -1; }
+
+.config-main select, .config-main input, .config-main textarea, .config-main button {
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  color: var(--ink);
+  background: var(--paper);
+  font: inherit;
+}
+.config-main select, .config-main input:not([type=checkbox]), .config-main textarea {
+  display: block;
+  width: 100%;
+  min-width: 0;
+  margin-top: 5px;
+  padding: 8px 10px;
+}
+.config-main input[type=checkbox] { accent-color: var(--green); }
+.config-main textarea { font: 13px/1.55 ui-monospace, monospace; resize: vertical; }
+.config-main select:focus-visible, .config-main input:focus-visible, .config-main textarea:focus-visible {
+  outline: 2px solid var(--green);
+  outline-offset: 2px;
+}
+.config-main .config-check { display: flex; align-items: center; gap: 6px; padding: 8px 0; }
+.config-section > .config-check { margin-top: 10px; }
+.config-main #configText { margin-bottom: 14px; }
+.config-main #advancedFields > label { margin-top: 14px; }
+.config-main button { padding: 8px 13px; }
+.config-main button:enabled { cursor: pointer; border-color: var(--green); }
+.config-main button:disabled { opacity: .5; }
+.config-main #save:enabled { background: var(--green); color: white; }
+
+.config-actions, .weight-overview { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.weight-overview label { width: 160px; }
+.weight-overview output { font-size: .875rem; font-variant-numeric: tabular-nums; }
+.needs-weight { color: var(--amber); }
+.config-main details { margin: 12px 0; }
+.config-main summary { cursor: pointer; color: var(--green); font-size: .875rem; }
+.config-main details .config-grid { padding-top: 12px; }
+.cash-term {
+  align-items: end;
+  padding: 12px;
+  margin: 12px 0;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+}
+.cash-term button { justify-self: start; }
+#configStatus { min-height: 1.4em; color: var(--muted); }
+#previewText { white-space: pre-wrap; overflow-wrap: anywhere; font: inherit; line-height: 1.65; margin-bottom: 0; }
+
+@media (max-width: 560px) {
+  .config-main { margin-top: 18px; }
+  .config-grid { grid-template-columns: minmax(0, 1fr); }
+}

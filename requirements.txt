@@ -1,0 +1,4 @@
+akshare==1.18.94
+mini-racer==0.14.1
+pypdf>=5,<7
+openpyxl>=3.1,<4

@@ -1,0 +1,382 @@
+    body {
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+    }
+
+    .mark {
+      background: var(--green);
+    }
+
+    main {
+      flex: 1;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 48px 16px 64px;
+    }
+
+    .overview {
+      width: min(960px, 100%);
+      text-align: center;
+    }
+
+    h1 {
+      margin: 0 0 12px;
+      font-family: Georgia, "Songti SC", serif;
+      font-size: clamp(32px, 5vw, 48px);
+      font-weight: 600;
+    }
+
+    .subtitle {
+      margin: 0 0 48px;
+      color: var(--muted);
+      font-size: 15px;
+      line-height: 1.6;
+    }
+
+    .allocation-container {
+      margin: 0 auto 32px;
+      max-width: 660px;
+      padding: 0 12px;
+    }
+
+    .allocation-chart {
+      width: 100%;
+      height: auto;
+      display: block;
+      overflow: visible;
+    }
+
+    .allocation-track {
+      fill: none;
+      stroke: #eef2f0;
+      stroke-width: 42;
+    }
+
+    .allocation-segment {
+      fill: none;
+      stroke-width: 42;
+      stroke-linecap: butt;
+      cursor: pointer;
+      transition: opacity .2s ease, filter .2s ease, stroke-width .2s ease;
+    }
+
+    .allocation-segment:hover,
+    .allocation-segment.is-active {
+      filter: brightness(1.06) drop-shadow(0 5px 7px rgba(31, 48, 40, .18));
+      stroke-width: 48;
+    }
+
+    .allocation-segment.clickable:active {
+      opacity: .6;
+    }
+
+    .allocation-label-line {
+      fill: none;
+      stroke: var(--asset-color);
+      stroke-width: 1.35;
+      opacity: .5;
+      transition: opacity .2s ease, stroke-width .2s ease;
+    }
+
+    .allocation-label-group {
+      cursor: pointer;
+    }
+
+    .allocation-label-group.is-active .allocation-label-line,
+    .allocation-label-group:hover .allocation-label-line {
+      opacity: 1;
+      stroke-width: 2;
+    }
+
+    .allocation-label {
+      fill: var(--ink);
+      font-size: 15px;
+      font-weight: 700;
+      transition: fill .2s ease;
+    }
+
+    .allocation-label-group:hover .allocation-label,
+    .allocation-label-group.is-active .allocation-label {
+      fill: var(--asset-color);
+    }
+
+    .allocation-label-value {
+      fill: var(--asset-color);
+      font-size: 13px;
+      font-weight: 750;
+    }
+
+    .allocation-center-kicker {
+      fill: var(--muted);
+      font-size: 12px;
+      letter-spacing: .12em;
+    }
+
+    .allocation-center-value {
+      fill: var(--ink);
+      font-family: Georgia, "Songti SC", serif;
+      font-size: 30px;
+      font-weight: 600;
+    }
+
+    .allocation-center-value tspan { font-size: 15px; }
+
+    .allocation-center-note {
+      fill: var(--muted);
+      font-size: 11px;
+      letter-spacing: .12em;
+    }
+
+    .stats {
+      display: grid;
+      grid-template-columns: repeat(var(--asset-count, 1), minmax(0, 1fr));
+      gap: 1px;
+      margin: 0 auto;
+      max-width: 680px;
+      overflow: hidden;
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      background: var(--line);
+    }
+
+    .stat {
+      display: block;
+      padding: 20px 16px;
+      background: var(--surface);
+      color: inherit;
+      text-decoration: none;
+      text-align: center;
+    }
+
+    a.stat:hover { background: #fbfcfb; }
+    a.stat:focus-visible { position: relative; outline: 2px solid var(--green); outline-offset: -2px; }
+
+    .stat-label {
+      display: block;
+      margin-bottom: 8px;
+      color: var(--muted);
+      font-size: 12px;
+    }
+
+    .stat-value {
+      display: block;
+      font-family: Georgia, serif;
+      font-size: 28px;
+      font-weight: 600;
+    }
+
+    .stat-value small {
+      color: var(--muted);
+      font-size: 14px;
+    }
+
+    .note {
+      margin-top: 36px;
+      color: var(--muted);
+      font-size: 13px;
+      line-height: 1.7;
+    }
+
+    .allocation-basis {
+      max-width: 680px;
+      margin: 10px auto 0;
+      color: var(--muted);
+      font-size: 11px;
+      line-height: 1.6;
+    }
+
+    .portfolio-section {
+      margin-top: 64px;
+      padding-top: 48px;
+      border-top: 1px solid var(--line);
+      text-align: left;
+    }
+
+    .section-heading {
+      margin-bottom: 24px;
+      text-align: center;
+    }
+
+    .section-heading h2 {
+      margin: 0 0 8px;
+      font-family: Georgia, "Songti SC", serif;
+      font-size: 26px;
+      font-weight: 600;
+    }
+
+    .section-heading p {
+      margin: 0;
+      color: var(--muted);
+      font-size: 13px;
+      line-height: 1.6;
+    }
+
+    .role-map {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 14px;
+    }
+
+    .role-card:last-child:nth-child(odd) { grid-column: 1 / -1; min-height: 170px; }
+
+    .role-card {
+      position: relative;
+      min-height: 190px;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+      padding: 24px;
+      border: 1px solid var(--line);
+      border-radius: 10px;
+      background: var(--surface);
+      box-shadow: var(--shadow);
+      color: inherit;
+      text-decoration: none;
+      transition: transform .2s ease, box-shadow .2s ease, border-color .2s ease;
+    }
+
+    .role-card::before {
+      position: absolute;
+      top: 0;
+      right: 0;
+      left: 0;
+      height: 3px;
+      background: var(--asset-color);
+      content: "";
+    }
+
+    .role-card:hover {
+      transform: translateY(-2px);
+      border-color: #cfd7d2;
+      box-shadow: 0 2px 4px rgba(20, 32, 27, .05), 0 14px 32px rgba(20, 32, 27, .08);
+    }
+
+    .role-card:focus-visible {
+      outline: 2px solid var(--green);
+      outline-offset: 3px;
+    }
+
+    .role-card-header {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 16px;
+    }
+
+    .role-card h3 {
+      margin: 0;
+      font-size: 18px;
+      font-weight: 650;
+    }
+
+    .role-tag {
+      flex: 0 0 auto;
+      padding: 5px 9px;
+      border-radius: 999px;
+      background: color-mix(in srgb, var(--asset-color) 11%, white);
+      color: var(--asset-color);
+      font-size: 11px;
+      font-weight: 650;
+    }
+
+    .role-description {
+      margin: 18px 0 24px;
+      color: var(--muted);
+      font-size: 14px;
+      line-height: 1.75;
+    }
+
+    .role-card-footer {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      margin-top: auto;
+      color: var(--muted);
+      font-size: 12px;
+    }
+
+    .role-link {
+      color: var(--green);
+      font-weight: 600;
+    }
+
+    .snapshot-empty {
+      padding: 28px 20px;
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      background: var(--surface);
+      color: var(--muted);
+      font-size: 13px;
+      text-align: center;
+    }
+
+    .snapshot-total {
+      display: flex;
+      align-items: baseline;
+      justify-content: center;
+      gap: 12px;
+      margin-bottom: 20px;
+      color: var(--muted);
+      font-size: 12px;
+    }
+
+    .snapshot-total strong {
+      color: var(--ink);
+      font-family: Georgia, "Songti SC", serif;
+      font-size: 26px;
+      font-weight: 600;
+    }
+
+    .snapshot-grid {
+      display: grid;
+      grid-template-columns: repeat(var(--asset-count, 1), minmax(0, 1fr));
+      gap: 1px;
+      overflow: hidden;
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      background: var(--line);
+    }
+
+    .snapshot-card {
+      min-width: 0;
+      padding: 18px 14px;
+      background: var(--surface);
+      color: inherit;
+      text-align: center;
+      text-decoration: none;
+    }
+
+    .snapshot-card:hover { background: #fbfcfb; }
+    .snapshot-card > span, .snapshot-card > strong, .snapshot-card > small { display: block; }
+    .snapshot-card > span { color: var(--muted); font-size: 11px; }
+    .snapshot-card > strong { margin-top: 7px; font-family: Georgia, serif; font-size: 20px; }
+    .snapshot-card > small { margin-top: 6px; color: var(--muted); font-size: 10px; }
+    .snapshot-card small.attention { color: var(--amber); font-weight: 650; }
+
+    @media (max-width: 760px) {
+      .stats { grid-template-columns: repeat(2, 1fr); }
+      .snapshot-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .role-map { grid-template-columns: 1fr; }
+    }
+
+    @media (min-width: 421px) and (max-width: 760px) {
+      .stat:last-child:nth-child(odd),
+      .snapshot-card:last-child:nth-child(odd) { grid-column: 1 / -1; }
+    }
+
+    @media (max-width: 420px) {
+      .topbar-inner { min-height: 62px; }
+      main { padding: 28px 16px 44px; }
+      .subtitle { margin-bottom: 36px; font-size: 14px; }
+      .stats { grid-template-columns: 1fr; }
+      .snapshot-grid { grid-template-columns: 1fr; }
+      .stat-value { font-size: 24px; }
+      .portfolio-section { margin-top: 48px; padding-top: 36px; }
+      .role-card { min-height: 0; padding: 21px; }
+      .allocation-container { margin-right: -8px; margin-left: -8px; padding: 0; }
+      .allocation-label { font-size: 15px; }
+      .allocation-label-value { font-size: 13px; }
+    }

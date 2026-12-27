@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>望长盈 · 黄金配置</title>
+  <link rel="stylesheet" href="/assets/css/portfolio-snapshot.css?v=13">
+  <link rel="stylesheet" href="/assets/css/base.css?v=1">
+  <link rel="stylesheet" href="/assets/css/gold.css?v=2">
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div class="brand">
+        <div class="mark">金</div>
+        <div><strong>望长盈</strong><span>黄金配置系统</span></div>
+      </div>
+      <div class="actions">
+        <a href="/" class="icon-button" title="返回资产配置总览" aria-label="返回资产配置总览" data-return-to="/">
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M19 12H5M12 19l-7-7 7-7"/>
+          </svg>
+        </a>
+      </div>
+    </div>
+  </header>
+
+  <main>
+    <section class="hero">
+      <div>
+        <span class="eyebrow">GOLD · 4%</span>
+        <h1>乱世英雄。</h1>
+        <p>不预测风暴何时到来，只为组合保留一份独立的韧性。</p>
+      </div>
+      <div class="gold-seal" aria-hidden="true"><span>AU</span><small>战略配置</small></div>
+    </section>
+
+    <section class="principles" aria-label="黄金配置原则">
+      <div class="principle"><span>01</span><p>作为长期分散配置，不承担短期择时任务。</p></div>
+      <div class="principle"><span>02</span><p>目标占总资产 4%，按再平衡纪律控制仓位。</p></div>
+      <div class="principle"><span>03</span><p>选择黄金现货联接产品，不使用杠杆。</p></div>
+    </section>
+
+    <section class="temperature" aria-labelledby="goldTemperatureTitle">
+      <div class="temperature-head">
+        <div><span class="eyebrow">ALLOCATION TEMPERATURE</span><h2 id="goldTemperatureTitle">黄金配置温度计</h2></div>
+        <button type="button" id="refreshGoldTemperature">刷新数据</button>
+      </div>
+      <div id="goldTemperature"><p class="loading">正在计算估值分数与宏观环境…</p></div>
+    </section>
+
+    <div id="goldCapacity"></div>
+
+    <section class="fund-section" aria-labelledby="goldHoldingTitle">
+      <div class="section-head">
+        <div><span class="eyebrow">CORE HOLDING</span><h2 id="goldHoldingTitle">黄金持仓</h2></div>
+        <span class="allocation-label">目标配置 100%</span>
+      </div>
+      <div id="goldFund"><p class="loading">正在加载黄金配置…</p></div>
+    </section>
+
+    <p class="note">黄金价格会波动，配置目标是分散组合风险，不代表保本或收益保证。</p>
+  </main>
+
+  <script src="/assets/js/privacy-toggle.js?v=5"></script>
+  <script src="/assets/js/scroll-restoration.js?v=2"></script>
+  <script src="/assets/js/portfolio-snapshot.js?v=20261227-2"></script>
+  <script src="/assets/js/stock-position-manager.js?v=6"></script>
+  <script src="/assets/js/gold.js?v=20261227-2"></script>
+</body>
+</html>
