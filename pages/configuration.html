@@ -1,0 +1,115 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>组合配置</title>
+  <link rel="stylesheet" href="/assets/css/base.css">
+  <link rel="stylesheet" href="/assets/css/configuration.css?v=3">
+  <script type="module" src="/assets/js/configuration.js?v=4"></script>
+</head>
+<body>
+  <header class="topbar"><div class="topbar-inner"><strong>组合配置</strong><a href="/">返回总览</a></div></header>
+  <main class="config-main">
+    <h1>组合配置</h1>
+    <form id="configForm">
+      <fieldset id="configFields" disabled>
+        <label class="mode-label">编辑方式
+          <select id="editorMode">
+            <option value="fund">新增或编辑基金</option>
+            <option value="cash">新增或编辑现金</option>
+            <option value="advanced">高级 JSON 配置</option>
+          </select>
+        </label>
+        <fieldset id="fundFields">
+          <div class="config-section config-grid">
+            <label>所属资产组<select id="fundGroup"></select></label>
+            <label>标的<select id="fundComponent"></select></label>
+          </div>
+          <div class="config-section">
+            <h2>标的信息</h2>
+            <div class="config-grid">
+              <label>沿用目录中的标的<select id="instrumentChoice"></select></label>
+              <label>工具类型<select id="fundType"><option value="mutualFund">场外基金</option><option value="listedEtf">美股上市 ETF</option></select></label>
+              <label><span id="fundCodeLabel">基金代码</span><input id="fundCode" required inputmode="numeric" pattern="[0-9]{6}"></label>
+              <label>基金名称<input id="fundName" required></label>
+              <label id="regionLabel">股票页面分区<input id="fundRegion" placeholder="例如 A 股"></label>
+              <label id="currencyLabel">持仓币种<select id="fundCurrency"><option value="CNY">人民币</option><option value="USD">美元</option></select></label>
+              <label id="categoryLabel">债券类别<select id="fundCategory"></select></label>
+              <label id="strategyGroupLabel">多策略分区<select id="fundStrategyGroup"><option value="longTerm">长期配置</option><option value="swingOpportunity">波段机会</option></select></label>
+            </div>
+            <label class="config-check"><input type="checkbox" id="fundEnabled" checked>启用标的</label>
+          </div>
+          <div class="config-section" id="weightSection">
+            <h2>组内权重</h2>
+            <div class="weight-overview">
+              <label>当前标的权重 (%)<input type="number" id="fundWeight" min="0" max="100" step="any"></label>
+              <output id="weightTotal" aria-live="polite"></output>
+              <button type="button" id="redistribute">按当前比例分配剩余权重</button>
+            </div>
+            <details id="otherWeights">
+              <summary>调整同组其他标的</summary>
+              <div class="config-grid" id="weightRows"></div>
+            </details>
+          </div>
+          <div class="config-section" id="strategySection">
+            <h2>买卖规则</h2>
+            <div class="config-grid">
+              <label>策略类型<select id="strategyType"></select></label>
+              <label>沿用策略<select id="strategyChoice"></select></label>
+            </div>
+            <div class="config-grid" id="strategyFields"></div>
+          </div>
+        </fieldset>
+        <fieldset id="cashFields" hidden disabled>
+          <div class="config-section">
+            <h2>现金期限</h2>
+            <p>这里设置各期限的配置权重和默认利率。实际存单在现金详情页编辑。</p>
+            <div id="cashTermRows"></div>
+            <div class="config-actions">
+              <button type="button" id="addCashTerm">新增期限</button>
+              <output id="cashWeightTotal" aria-live="polite"></output>
+            </div>
+          </div>
+        </fieldset>
+        <fieldset id="advancedFields" hidden disabled>
+          <div class="config-section config-grid">
+            <label>配置分区
+              <select id="section">
+                <option value="portfolio">资产组与预算</option>
+                <option value="instruments">标的目录</option>
+                <option value="stockFunds">股票成分</option>
+                <option value="bonds">债券成分与温度计</option>
+                <option value="cash">现金与存单</option>
+                <option value="gold">黄金成分与温度计</option>
+                <option value="multiStrategy">多策略成分与备用金</option>
+                <option value="strategies">策略实例</option>
+              </select>
+            </label>
+            <label id="ruleLabel" hidden>策略实例<select id="rule"></select></label>
+          </div>
+          <label>配置 JSON<textarea id="configText" rows="19" spellcheck="false"></textarea></label>
+        </fieldset>
+        <div class="config-section">
+          <details class="scenario">
+            <summary>设置档位预览情景</summary>
+            <div class="config-grid">
+              <label>模拟回撤 (%)<input id="drawdown" type="number" min="0" max="100" step="any" required value="10"></label>
+              <label>模拟指数点位<input id="indexLevel" type="number" min="0.01" step="any" required value="1000"></label>
+            </div>
+          </details>
+          <div class="config-actions">
+            <button type="submit" id="previewButton">预览变更</button>
+            <button type="button" id="save" disabled>保存配置</button>
+          </div>
+        </div>
+      </fieldset>
+    </form>
+    <p id="configStatus" role="status"></p>
+    <section id="preview" hidden>
+      <h2>变更预览</h2>
+      <pre id="previewText"></pre>
+    </section>
+  </main>
+</body>
+</html>

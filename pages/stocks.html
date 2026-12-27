@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>望长盈 · 交易系统</title>
+  <link rel="stylesheet" href="/assets/css/portfolio-snapshot.css?v=12">
+  <link rel="stylesheet" href="/assets/css/base.css?v=1">
+  <link rel="stylesheet" href="/assets/css/stocks.css?v=6">
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div class="brand">
+        <div class="mark">股</div>
+        <div><strong>望长盈</strong><span>长期投资交易系统</span></div>
+      </div>
+      <div class="actions">
+        <a href="/" class="icon-button" title="返回资产配置总览" aria-label="返回资产配置总览" data-return-to="/">
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M19 12H5M12 19l-7-7 7-7"/>
+          </svg>
+        </a>
+      </div>
+    </div>
+  </header>
+
+  <main>
+    <section class="intro">
+      <div class="intro-head">
+        <div class="intro-copy">
+          <h1>望尔长盈。</h1>
+          <div class="journey" hidden id="investingJourney"><span id="investingStart"></span><span>已坚持定投 <strong id="investingDays">0</strong> 天</span></div>
+        </div>
+        <div class="save-state" id="saveState">基金档位自动计算</div>
+      </div>
+      <div class="overview-charts">
+        <section class="overview-chart-panel" aria-labelledby="targetAllocationTitle">
+          <div class="overview-chart-head"><h2 class="overview-chart-title" id="targetAllocationTitle">目标配置占比</h2><span class="overview-chart-note">理论配置</span></div>
+          <div class="allocation-widget" id="allocationDonut" aria-label="各标的目标配置占比"></div>
+        </section>
+        <section class="overview-chart-panel" aria-labelledby="currentAllocationTitle">
+          <div class="overview-chart-head"><h2 class="overview-chart-title" id="currentAllocationTitle">当前持仓占比</h2><span class="overview-chart-note" id="currentAllocationDate">持仓快照</span></div>
+          <div class="allocation-widget" id="currentAllocationDonut" aria-label="各标的当前持仓占比"></div>
+        </section>
+      </div>
+    </section>
+
+    <section class="principles" aria-label="投资原则">
+      <div class="principle"><span class="principle-number">01</span><p>时间就是财富，按年为单位持仓，相信复利的力量。</p></div>
+      <div class="principle"><span class="principle-number">02</span><p>褪去情绪、保持理性，涨不骄、跌不馁。</p></div>
+      <div class="principle"><span class="principle-number">03</span><p>基金投资只买宽基，不买个股。</p></div>
+    </section>
+
+    <section class="summary" aria-label="交易系统概览">
+      <div class="summary-item"><div class="summary-label">基础年定投</div><div class="summary-value" id="baseAnnualPlan">—</div></div>
+      <div class="summary-item"><div class="summary-label">当前年化计划</div><div class="summary-value" id="annualPlan">—</div></div>
+      <div class="summary-item"><div class="summary-label">自动定投档位</div><div class="multiple-counts" id="multipleCounts"></div></div>
+    </section>
+
+    <div id="stockCapacity"></div>
+
+    <div id="app"></div>
+    <section class="long-term-section" id="longTermStocks" aria-labelledby="longTermStocksTitle">
+      <div class="long-term-heading"><div><h2 id="longTermStocksTitle">长持个股</h2><p>手动记录建仓与加仓，系统按最新行情自动计算成本和未实现收益。</p></div><button type="button" class="long-term-primary" id="addLongTermSecurity">新增标的</button></div>
+      <form class="long-term-form" id="longTermSecurityForm" hidden>
+        <label><span>名称</span><input name="name" maxlength="80" required></label>
+        <label><span>代码</span><input name="symbol" maxlength="10" required></label>
+        <label><span>币种</span><select name="currency"><option value="CNY">人民币</option><option value="USD">美元</option></select></label>
+        <label><span>市场</span><select name="market"><option value="SH">上海</option><option value="SZ">深圳</option><option value="US">美国</option></select></label>
+        <div class="long-term-form-actions"><button type="submit">保存标的</button><button type="button" data-security-cancel>取消</button></div>
+        <p class="long-term-form-status" role="alert"></p>
+      </form>
+      <div id="longTermStockList"><div class="history-loading">正在读取长持个股…</div></div>
+    </section>
+    <p class="note">欧洲按富时100 UKX、日本按日经225 N225回撤判断档位；其余基金按累计净值回撤计算。</p>
+  </main>
+
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+  <script src="/assets/js/privacy-toggle.js?v=5"></script>
+  <script src="/assets/js/scroll-restoration.js?v=2"></script>
+  <script src="/assets/js/portfolio-snapshot.js?v=20261227-2"></script>
+  <script src="/assets/js/stock-position-manager.js?v=5"></script>
+  <script src="/assets/js/ui-utils.js?v=1"></script>
+  <script src="/assets/js/stocks.js?v=20261227-2"></script>
+  <script src="/assets/js/long-term-stocks.js?v=2"></script>
+</body>
+</html>

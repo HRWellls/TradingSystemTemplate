@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>望长盈 · 债券配置</title>
+  <link rel="stylesheet" href="/assets/css/portfolio-snapshot.css?v=12">
+  <link rel="stylesheet" href="/assets/css/base.css?v=1">
+  <link rel="stylesheet" href="/assets/css/bonds.css?v=2">
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div class="brand">
+        <div class="mark">债</div>
+        <div><strong>望长盈</strong><span>债券配置系统</span></div>
+      </div>
+      <div class="actions">
+        <a href="/" class="icon-button" title="返回资产配置总览" aria-label="返回资产配置总览" data-return-to="/">
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M19 12H5M12 19l-7-7 7-7"/>
+          </svg>
+        </a>
+      </div>
+    </div>
+  </header>
+
+  <main>
+    <section class="intro">
+      <div class="intro-copy">
+        <div class="intro-title-row">
+          <h1>细水长流。</h1>
+          <div class="allocation-widget" id="allocationDonut" aria-label="债券各类别配置占比"></div>
+        </div>
+        <div class="journey"><span id="bondAllocationMix">债券配置</span><span id="bondStrategy">长期持有、定期再平衡</span></div>
+      </div>
+    </section>
+
+    <section class="principles" aria-label="债券投资原则">
+      <div class="principle"><span class="principle-number">01</span><p>按目标比例配置利率债和信用债。</p></div>
+      <div class="principle"><span class="principle-number">02</span><p>按短、中、长期限管理久期。</p></div>
+      <div class="principle"><span class="principle-number">03</span><p>长期持有并定期再平衡，持续复核久期与信用风险。</p></div>
+    </section>
+
+    <section class="summary" aria-label="债券配置概览">
+      <div class="summary-item"><div class="summary-label">债券配置总额</div><div class="summary-value" id="bondTotal">—</div></div>
+      <div class="summary-item"><div class="summary-label">利率债合计</div><div class="summary-value" id="rateBondTotal">—</div></div>
+      <div class="summary-item"><div class="summary-label">信用债合计</div><div class="summary-value" id="creditBondTotal">—</div></div>
+    </section>
+
+    <div id="bondCapacity"></div>
+
+    <section class="temperature-panel" aria-labelledby="bondTemperatureTitle">
+      <div class="temperature-head">
+        <div>
+          <div class="temperature-kicker">BOND OPPORTUNITY</div>
+          <h2 class="temperature-title" id="bondTemperatureTitle">债市补仓机会</h2>
+          <p class="temperature-lead">已配置正权重的债券类别分别比较近五年回撤与到期收益率位置；分数越高，代表当前回撤越少见、收益率越有吸引力。</p>
+        </div>
+        <button class="temperature-refresh" id="temperatureRefresh" type="button">刷新市场数据</button>
+      </div>
+      <div id="bondTemperature" aria-live="polite">
+        <div class="temperature-loading">正在读取债市温度缓存…</div>
+      </div>
+    </section>
+
+    <h2 class="section-title">债券持仓明细</h2>
+    <p class="section-lead">按债券类型和期限展示目标配置与实际持仓。</p>
+    <div class="cache-tools" aria-live="polite">
+      <div class="cache-status" id="cacheStatus">正在读取本地缓存覆盖率…</div>
+      <button class="warmup-button" id="warmupButton" type="button">一键预热债券基金</button>
+      <div class="review-note" id="bondReviewNote"></div>
+    </div>
+
+    <div class="bond-grid" id="bondGrid"></div>
+
+    <div class="category-summary" id="categorySummary"></div>
+
+  </main>
+
+  <script src="/assets/js/privacy-toggle.js?v=5"></script>
+  <script src="/assets/js/scroll-restoration.js?v=2"></script>
+  <script src="/assets/js/portfolio-snapshot.js?v=20261227-2"></script>
+  <script src="/assets/js/stock-position-manager.js?v=5"></script>
+  <script src="/assets/js/ui-utils.js?v=1"></script>
+  <script src="/assets/js/bonds.js?v=20261227-2"></script>
+</body>
+</html>

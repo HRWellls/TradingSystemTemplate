@@ -1,0 +1,25 @@
+name: Offline demo
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  demo:
+    runs-on: ubuntu-latest
+    env:
+      TRADING_DEMO: "1"
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - run: python -m pip install -r requirements.txt
+      - run: python -m unittest discover -s tests -p test_offline_demo.py -v
+      - run: python scripts/daily_telegram_report.py --dry-run --no-refresh

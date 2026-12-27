@@ -1,0 +1,15 @@
+.venv/
+__pycache__/
+.pytest_cache/
+.DS_Store
+config.json
+portfolio-snapshot.json
+*.previous.json
+runtime/
+dist/
+data/
+openspec/
+.codex/
+
+!examples/config.json
+!examples/portfolio-snapshot.json

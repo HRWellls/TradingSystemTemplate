@@ -1,0 +1,82 @@
+:root {
+  color-scheme: light;
+  --ink: #18201d;
+  --muted: #68716c;
+  --line: #dfe4e1;
+  --paper: #f7f8f6;
+  --surface: #ffffff;
+  --green: #176b4d;
+  --green-soft: #e7f1ec;
+  --amber: #a76516;
+  --red: #a73e31;
+  --purple: #7868a6;
+  --purple-deep: #4f3b78;
+  --purple-soft: #f0edf8;
+  --shadow: 0 1px 2px rgba(20, 32, 27, .04), 0 8px 24px rgba(20, 32, 27, .05);
+}
+
+* { box-sizing: border-box; }
+
+body {
+  margin: 0;
+  min-width: 320px;
+  background: var(--paper);
+  color: var(--ink);
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+  letter-spacing: 0;
+}
+
+button, input { font: inherit; }
+
+.topbar {
+  position: sticky;
+  z-index: 10;
+  top: 0;
+  border-bottom: 1px solid rgba(223, 228, 225, .9);
+  background: rgba(247, 248, 246, .92);
+  backdrop-filter: blur(14px);
+}
+
+.topbar-inner {
+  width: min(1120px, calc(100% - 32px));
+  margin: 0 auto;
+  min-height: 68px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.brand { display: flex; align-items: center; gap: 12px; }
+
+.mark {
+  width: 34px;
+  height: 34px;
+  display: grid;
+  place-items: center;
+  border-radius: 8px;
+  color: white;
+  font-family: Georgia, serif;
+  font-size: 20px;
+}
+
+.brand strong { display: block; font-size: 16px; }
+.brand span { display: block; margin-top: 2px; color: var(--muted); font-size: 11px; }
+
+.actions { display: flex; gap: 8px; }
+
+.icon-button {
+  width: 38px;
+  height: 38px;
+  display: grid;
+  place-items: center;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  background: var(--surface);
+  color: var(--ink);
+  cursor: pointer;
+  text-decoration: none;
+}
+
+.icon-button:hover { border-color: #b7c1bc; background: #fbfcfb; }
+.icon-button svg { width: 18px; height: 18px; }

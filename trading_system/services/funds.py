@@ -1,0 +1,862 @@
+"""Fund history and holdings data-source adapters with local caching."""
+
+import json
+import multiprocessing
+import queue
+import re
+import subprocess
+import sys
+import threading
+import time
+from datetime import datetime, timedelta, timezone
+from io import StringIO
+from pathlib import Path
+
+import requests
+
+from trading_system.runtime import CACHE_ROOT, DEMO
+from trading_system.domain.strategies import number_or_none
+
+
+ROOT = Path(__file__).resolve().parents[2]
+CACHE_DIR = CACHE_ROOT / "fund-history"
+HOLDINGS_CACHE_DIR = CACHE_ROOT / "fund-holdings"
+DISCOVERY_CACHE_DIR = CACHE_ROOT / "fund-discovery"
+CACHE_TTL = timedelta(hours=6)
+HOLDINGS_CACHE_TTL = timedelta(days=1)
+DISCOVERY_CACHE_TTL = timedelta(days=30)
+DISCOVERY_CACHE_VERSION = 2
+EASTMONEY_HOST = "fundf10.eastmoney.com"
+EASTMONEY_API_HOST = "api.fund.eastmoney.com"
+EASTMONEY_PDF_HOST = "pdf.dfcfw.com"
+_history_refresh_lock = threading.Lock()
+_history_refresh_queue = queue.Queue()
+_history_refresh_pending = set()
+_history_refresh_states = {}
+_history_refresh_failures = {}
+_history_refresh_callbacks = []
+_history_refresh_workers_started = False
+HISTORY_REFRESH_RETRY_SECONDS = 5 * 60
+HISTORY_REFRESH_WORKERS = 2
+HISTORY_REFRESH_DEADLINE_SECONDS = 75
+HISTORY_REQUEST_ATTEMPTS = 3
+HISTORY_REQUEST_TIMEOUT = (5, 15)
+HISTORY_REQUEST_BACKOFF_SECONDS = 1
+AKSHARE_DEADLINE_SECONDS = 45
+
+
+def _history_request(url, **kwargs):
+    """Fetch one history response with bounded retries and timeouts.
+
+    A Mac can suspend while a TLS socket is open. Without a read timeout that
+    socket may never progress after wake. Per-request timeouts complement the
+    outer worker-process wall-clock deadline.
+    """
+    kwargs = dict(kwargs)
+    kwargs["timeout"] = HISTORY_REQUEST_TIMEOUT
+    last_error = None
+    for attempt in range(1, HISTORY_REQUEST_ATTEMPTS + 1):
+        try:
+            response = requests.get(url, **kwargs)
+            response.raise_for_status()
+            return response
+        except requests.HTTPError as error:
+            last_error = error
+            status = error.response.status_code if error.response is not None else None
+            if status not in (408, 429) and (status is None or status < 500):
+                raise
+        except (requests.Timeout, requests.ConnectionError) as error:
+            last_error = error
+        if attempt < HISTORY_REQUEST_ATTEMPTS:
+            time.sleep(HISTORY_REQUEST_BACKOFF_SECONDS * attempt)
+    raise RuntimeError(f"历史净值请求连续 {HISTORY_REQUEST_ATTEMPTS} 次失败：{last_error}") from last_error
+
+
+def _execute_akshare_call(connection, function, args, kwargs):
+    """Child-process entry point for one killable AKShare call."""
+    try:
+        connection.send((True, function(*args, **kwargs)))
+    except BaseException as error:
+        connection.send((False, f"{type(error).__name__}: {error}"))
+    finally:
+        connection.close()
+
+
+def call_akshare(function, *args, timeout=AKSHARE_DEADLINE_SECONDS, **kwargs):
+    """Run one AKShare call outside the web process with a hard deadline.
+
+    Several AKShare endpoints execute V8 or make requests without reliable
+    timeouts. A lock prevented native crashes but allowed one stuck endpoint to
+    block every fund and market request. A disposable spawned process provides
+    both native-runtime isolation and an enforceable wall-clock timeout.
+    """
+    context = multiprocessing.get_context("spawn")
+    parent, child = context.Pipe(duplex=False)
+    process = context.Process(
+        target=_execute_akshare_call,
+        args=(child, function, args, kwargs),
+        name=f"akshare-{getattr(function, '__name__', 'request')}",
+    )
+    process.start()
+    child.close()
+    try:
+        if not parent.poll(timeout):
+            process.terminate()
+            process.join(timeout=2)
+            if process.is_alive():
+                process.kill()
+                process.join(timeout=2)
+            raise TimeoutError(f"AKShare 调用超过 {timeout:g} 秒，已终止")
+        succeeded, payload = parent.recv()
+        process.join(timeout=2)
+        if not succeeded:
+            raise RuntimeError(payload)
+        return payload
+    finally:
+        parent.close()
+        if process.is_alive():
+            process.terminate()
+            process.join(timeout=2)
+
+
+def _refresh_history_isolated(code):
+    """Refresh one fund in a disposable process with a hard deadline."""
+    try:
+        subprocess.run(
+            [sys.executable, "-m", "trading_system.services.fund_history_worker", code],
+            cwd=ROOT,
+            check=True,
+            capture_output=True,
+            text=True,
+            timeout=HISTORY_REFRESH_DEADLINE_SECONDS,
+        )
+    except subprocess.TimeoutExpired as error:
+        raise TimeoutError(
+            f"基金 {code} 后台更新超过 {HISTORY_REFRESH_DEADLINE_SECONDS} 秒，已终止"
+        ) from error
+    except subprocess.CalledProcessError as error:
+        detail = (error.stderr or error.stdout or "子进程异常退出").strip()
+        raise RuntimeError(detail[-1000:]) from error
+
+
+def _run_history_refreshes():
+    while True:
+        code = _history_refresh_queue.get()
+        error = None
+        try:
+            with _history_refresh_lock:
+                state = _history_refresh_states.setdefault(code, {})
+                state.update({
+                    "status": "refreshing",
+                    "startedAt": datetime.now(timezone.utc).isoformat(),
+                })
+            _refresh_history_isolated(code)
+        except Exception as refresh_error:
+            error = refresh_error
+        finally:
+            with _history_refresh_lock:
+                _history_refresh_pending.discard(code)
+                _history_refresh_states.pop(code, None)
+                if error is None:
+                    _history_refresh_failures.pop(code, None)
+                else:
+                    _history_refresh_failures[code] = {
+                        "error": str(error),
+                        "failedAt": datetime.now(timezone.utc).isoformat(),
+                        "monotonic": time.monotonic(),
+                    }
+            _history_refresh_queue.task_done()
+            if error is None:
+                for callback in tuple(_history_refresh_callbacks):
+                    try:
+                        callback(code)
+                    except Exception:
+                        # Cache refresh success must not be turned into a job
+                        # failure by an optional downstream notification.
+                        pass
+
+
+def register_history_refresh_callback(callback):
+    """Register an in-process notification for successful cache updates."""
+    with _history_refresh_lock:
+        if callback not in _history_refresh_callbacks:
+            _history_refresh_callbacks.append(callback)
+
+
+def schedule_history_refresh(code):
+    """Queue one best-effort background refresh for a stale cached fund."""
+    global _history_refresh_workers_started
+    with _history_refresh_lock:
+        if code in _history_refresh_pending:
+            return False
+        failure = _history_refresh_failures.get(code)
+        if failure and time.monotonic() - failure["monotonic"] < HISTORY_REFRESH_RETRY_SECONDS:
+            return False
+        _history_refresh_pending.add(code)
+        _history_refresh_states[code] = {
+            "status": "queued",
+            "queuedAt": datetime.now(timezone.utc).isoformat(),
+        }
+        if not _history_refresh_workers_started:
+            for index in range(HISTORY_REFRESH_WORKERS):
+                threading.Thread(
+                    target=_run_history_refreshes,
+                    name=f"fund-history-refresh-{index + 1}",
+                    daemon=True,
+                ).start()
+            _history_refresh_workers_started = True
+    _history_refresh_queue.put(code)
+    return True
+
+
+def history_refresh_state(code):
+    with _history_refresh_lock:
+        failure = _history_refresh_failures.get(code)
+        state = _history_refresh_states.get(code, {})
+        return {
+            "refreshing": code in _history_refresh_pending,
+            "status": state.get("status"),
+            "queuedAt": state.get("queuedAt"),
+            "startedAt": state.get("startedAt"),
+            "error": failure["error"] if failure else None,
+            "failedAt": failure["failedAt"] if failure else None,
+        }
+
+
+def with_cache_status(payload, status, refresh_state=None):
+    result = dict(payload)
+    result["cacheStatus"] = status
+    if refresh_state and refresh_state.get("error"):
+        result["refreshError"] = refresh_state["error"]
+        result["refreshFailedAt"] = refresh_state["failedAt"]
+    if refresh_state:
+        result["refreshQueuedAt"] = refresh_state.get("queuedAt")
+        result["refreshStartedAt"] = refresh_state.get("startedAt")
+    return result
+
+
+def read_cache(code):
+    if DEMO:
+        from trading_system.services.demo import fund_history
+        return fund_history(code)
+    path = CACHE_DIR / f"{code}.json"
+    try:
+        return json.loads(path.read_text(encoding="utf-8"))
+    except (FileNotFoundError, json.JSONDecodeError, OSError):
+        return None
+
+
+def read_holdings_cache(code):
+    path = HOLDINGS_CACHE_DIR / f"{code}.json"
+    try:
+        return json.loads(path.read_text(encoding="utf-8"))
+    except (FileNotFoundError, json.JSONDecodeError, OSError):
+        return None
+
+
+def read_discovery_cache(code):
+    path = DISCOVERY_CACHE_DIR / f"{code}.json"
+    try:
+        return json.loads(path.read_text(encoding="utf-8"))
+    except (FileNotFoundError, json.JSONDecodeError, OSError):
+        return None
+
+
+def cache_is_fresh(payload):
+    try:
+        fetched_at = datetime.fromisoformat(payload["fetchedAt"])
+        return datetime.now(timezone.utc) - fetched_at < CACHE_TTL
+    except (KeyError, TypeError, ValueError):
+        return False
+
+
+def holdings_cache_is_fresh(payload):
+    try:
+        fetched_at = datetime.fromisoformat(payload["fetchedAt"])
+        return datetime.now(timezone.utc) - fetched_at < HOLDINGS_CACHE_TTL
+    except (KeyError, TypeError, ValueError):
+        return False
+
+
+def discovery_cache_is_fresh(payload):
+    try:
+        if payload.get("version") != DISCOVERY_CACHE_VERSION:
+            return False
+        fetched_at = datetime.fromisoformat(payload["fetchedAt"])
+        return datetime.now(timezone.utc) - fetched_at < DISCOVERY_CACHE_TTL
+    except (KeyError, TypeError, ValueError):
+        return False
+
+
+def build_payload(code, source, points):
+    points.sort(key=lambda point: point["date"])
+    if not points:
+        raise ValueError("数据源返回了空的历史净值")
+    return {
+        "fundCode": code,
+        "source": source,
+        "fetchedAt": datetime.now(timezone.utc).isoformat(),
+        "latestDate": points[-1]["date"],
+        "points": points,
+    }
+
+
+def save_payload(code, payload):
+    CACHE_DIR.mkdir(parents=True, exist_ok=True)
+    cache_path = CACHE_DIR / f"{code}.json"
+    temporary_path = cache_path.with_suffix(".tmp")
+    temporary_path.write_text(json.dumps(payload, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
+    temporary_path.replace(cache_path)
+    return payload
+
+
+def save_holdings_payload(code, payload):
+    HOLDINGS_CACHE_DIR.mkdir(parents=True, exist_ok=True)
+    cache_path = HOLDINGS_CACHE_DIR / f"{code}.json"
+    temporary_path = cache_path.with_suffix(".tmp")
+    temporary_path.write_text(json.dumps(payload, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
+    temporary_path.replace(cache_path)
+    return payload
+
+
+def save_discovery_payload(code, payload):
+    DISCOVERY_CACHE_DIR.mkdir(parents=True, exist_ok=True)
+    cache_path = DISCOVERY_CACHE_DIR / f"{code}.json"
+    temporary_path = cache_path.with_suffix(".tmp")
+    temporary_path.write_text(json.dumps(payload, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
+    temporary_path.replace(cache_path)
+    return payload
+
+
+def fetch_history_akshare(code):
+    # Parse the JSON-compatible assignments directly. Starting V8/MiniRacer in
+    # the web process was both unnecessary and a source of native deadlocks.
+    response = _history_request(
+        f"https://fund.eastmoney.com/pingzhongdata/{code}.js",
+        headers={"User-Agent": "Mozilla/5.0"},
+    )
+    def assigned_json(name):
+        match = re.search(rf"(?:var\s+)?{re.escape(name)}\s*=\s*", response.text)
+        if not match:
+            raise ValueError(f"东方财富缺少 {name}")
+        value, _ = json.JSONDecoder().raw_decode(response.text, match.end())
+        return value
+
+    net_worth = assigned_json("Data_netWorthTrend") or []
+    accumulated = assigned_json("Data_ACWorthTrend") or []
+
+    accumulated_by_timestamp = {
+        int(row[0]): number_or_none(row[1])
+        for row in accumulated
+        if isinstance(row, list) and len(row) >= 2 and number_or_none(row[0]) is not None
+    }
+    points = []
+    for row in net_worth:
+        timestamp = number_or_none(row.get("x")) if isinstance(row, dict) else None
+        nav = number_or_none(row.get("y")) if isinstance(row, dict) else None
+        if timestamp is None or nav is None:
+            continue
+        date_text = datetime.fromtimestamp(timestamp / 1000, timezone.utc).astimezone().date().isoformat()
+        points.append({
+            "date": date_text,
+            "nav": nav,
+            "accumulatedNav": accumulated_by_timestamp.get(int(timestamp)),
+            "dailyReturn": number_or_none(row.get("equityReturn")),
+        })
+
+    return save_payload(code, build_payload(code, "东方财富直连", points))
+
+
+def fetch_history_sina(code):
+    """Fallback for networks that cannot resolve fund.eastmoney.com."""
+    rows = []
+    callback = "fundHistoryCallback"
+    for page in range(1, 1001):
+        response = _history_request(
+            "https://stock.finance.sina.com.cn/fundInfo/api/openapi.php/CaihuiFundInfoService.getNav",
+            params={"callback": callback, "symbol": code, "datefrom": "", "dateto": "", "page": page},
+            headers={"User-Agent": "Mozilla/5.0"},
+        )
+        match = re.search(r"\((\{.*\})\)\s*;?\s*$", response.text, re.S)
+        if not match:
+            raise ValueError("新浪财经返回格式无法识别")
+        result = json.loads(match.group(1))
+        page_rows = result.get("result", {}).get("data", {}).get("data", [])
+        if not page_rows:
+            break
+        rows.extend(page_rows)
+        if len(page_rows) < 20:
+            break
+
+    rows_by_date = {}
+    for row in rows:
+        date_text = str(row.get("fbrq", ""))[:10]
+        nav = number_or_none(row.get("jjjz"))
+        if date_text and nav is not None:
+            rows_by_date[date_text] = {
+                "date": date_text,
+                "nav": nav,
+                "accumulatedNav": number_or_none(row.get("ljjz")),
+            }
+
+    points = list(rows_by_date.values())
+    points.sort(key=lambda point: point["date"])
+    previous_nav = None
+    for point in points:
+        point["dailyReturn"] = ((point["nav"] / previous_nav) - 1) * 100 if previous_nav else None
+        previous_nav = point["nav"]
+    return save_payload(code, build_payload(code, "新浪财经", points))
+
+
+def fetch_history(code):
+    errors = []
+    for fetcher in (fetch_history_akshare, fetch_history_sina):
+        try:
+            return fetcher(code)
+        except Exception as error:
+            errors.append(f"{fetcher.__name__}: {error}")
+    raise RuntimeError("；".join(errors))
+
+
+def normalize_holdings_frame(frame, source):
+    required = {"股票代码", "股票名称", "占净值比例"}
+    if frame is None or frame.empty or not required.issubset(frame.columns):
+        raise ValueError("数据源未返回可解析的股票或基金持仓")
+    rows = []
+    for _, row in frame.iterrows():
+        name = str(row.get("股票名称", "")).strip()
+        code = str(row.get("股票代码", "")).strip()
+        ratio = number_or_none(row.get("占净值比例"))
+        if not name or name == "nan" or ratio is None:
+            continue
+        rows.append({
+            "code": code if code != "nan" else "",
+            "name": name,
+            "ratio": ratio,
+            "shares": number_or_none(row.get("持股数")),
+            "marketValue": number_or_none(row.get("持仓市值")),
+            "category": "股票/基金持仓",
+        })
+    if not rows:
+        raise ValueError("数据源返回了空的可解析持仓")
+    return rows
+
+
+def latest_report_period(periods):
+    def sort_key(period):
+        match = re.search(r"(20\d{2})年([1-4])季度", str(period))
+        return (int(match.group(1)), int(match.group(2))) if match else (-1, -1)
+
+    return max(periods, key=sort_key) if periods else "最新公开报告期"
+
+
+def resolve_host_over_https(host):
+    """Resolve a blocked DNS name without weakening TLS certificate checks."""
+    import requests
+
+    for resolver in ("https://cloudflare-dns.com/dns-query", "https://dns.google/resolve"):
+        try:
+            response = requests.get(
+                resolver,
+                params={"name": host, "type": "A"},
+                headers={"Accept": "application/dns-json", "User-Agent": "Mozilla/5.0"},
+                timeout=8,
+            )
+            response.raise_for_status()
+            addresses = [answer.get("data") for answer in response.json().get("Answer", [])]
+            addresses = [address for address in addresses if re.fullmatch(r"\d{1,3}(?:\.\d{1,3}){3}", str(address or ""))]
+            if addresses:
+                return addresses
+        except Exception:
+            continue
+    raise RuntimeError(f"无法通过备用 DNS 解析 {host}")
+
+
+def request_host(host, path, params=None, referer=None):
+    import requests
+    import urllib3
+
+    params = params or {}
+    headers = {
+        "Accept": "*/*",
+        "Referer": referer or f"https://{host}/",
+        "User-Agent": "Mozilla/5.0",
+        "X-Requested-With": "XMLHttpRequest",
+    }
+    url = f"https://{host}{path}"
+    try:
+        response = requests.get(url, params=params, headers=headers, timeout=20)
+        response.raise_for_status()
+        return response.content
+    except requests.RequestException as original_error:
+        last_error = original_error
+        query = "&".join(f"{key}={value}" for key, value in params.items())
+        request_path = f"{path}?{query}"
+        for address in resolve_host_over_https(host):
+            try:
+                pool = urllib3.HTTPSConnectionPool(
+                    address,
+                    port=443,
+                    assert_hostname=host,
+                    server_hostname=host,
+                    timeout=20,
+                    cert_reqs="CERT_REQUIRED",
+                )
+                result = pool.request(
+                    "GET",
+                    request_path,
+                    headers={**headers, "Host": host},
+                )
+                if result.status >= 400:
+                    raise RuntimeError(f"HTTP {result.status}")
+                return result.data
+            except Exception as error:
+                last_error = error
+        raise RuntimeError(f"{host} 请求失败：{last_error}") from original_error
+
+
+def request_eastmoney(path, params):
+    return request_host(EASTMONEY_HOST, path, params).decode("utf-8", errors="replace")
+
+
+def fetch_holdings_eastmoney_direct(code):
+    import pandas as pd
+    from akshare.utils import demjson
+    from bs4 import BeautifulSoup
+
+    text = request_eastmoney(
+        "/FundArchivesDatas.aspx",
+        {"type": "jjcc", "code": code, "topline": "100", "year": "", "month": ""},
+    )
+    start = text.find("{")
+    end = text.rfind("}")
+    if start == -1 or end <= start:
+        raise ValueError("东方财富持仓返回格式无法识别")
+    payload = demjson.decode(text[start : end + 1])
+    content = payload.get("content", "") if isinstance(payload, dict) else ""
+    if not content:
+        raise ValueError("东方财富未披露可解析的股票或基金持仓")
+
+    soup = BeautifulSoup(content, features="lxml")
+    labels = [item.get_text(" ", strip=True) for item in soup.find_all(name="h4", attrs={"class": "t"})]
+    tables = pd.read_html(StringIO(content), converters={"股票代码": str})
+    frames = []
+    for index, table in enumerate(tables):
+        if not {"股票代码", "股票名称"}.issubset(table.columns):
+            continue
+        ratio_column = next((column for column in table.columns if "占净值" in str(column)), None)
+        if ratio_column is None:
+            continue
+        table = table.rename(columns={
+            ratio_column: "占净值比例",
+            next((column for column in table.columns if "持股数" in str(column)), "持股数"): "持股数",
+            next((column for column in table.columns if "持仓市值" in str(column)), "持仓市值"): "持仓市值",
+        })
+        table["占净值比例"] = table["占净值比例"].astype(str).str.replace("%", "", regex=False)
+        table["季度"] = labels[index] if index < len(labels) else "最新公开报告期"
+        frames.append(table)
+    if not frames:
+        raise ValueError("东方财富未披露可解析的股票或基金持仓")
+    frame = pd.concat(frames, ignore_index=True)
+    periods = [str(value).strip() for value in frame["季度"].dropna().unique()]
+    report_period = latest_report_period(periods)
+    frame = frame[frame["季度"].astype(str).str.strip() == report_period]
+    rows = normalize_holdings_frame(frame, "东方财富")
+    rows.sort(key=lambda item: item["ratio"], reverse=True)
+    report_match = re.search(r"20\d{2}年[1-4]季度", report_period)
+    return save_holdings_payload(code, {
+        "fundCode": code,
+        "source": "东方财富",
+        "fetchedAt": datetime.now(timezone.utc).isoformat(),
+        "reportPeriod": report_match.group(0) if report_match else report_period,
+        "rows": rows[:10],
+    })
+
+
+def fetch_holdings_akshare(code):
+    import akshare as ak
+
+    frame = call_akshare(ak.fund_portfolio_hold_em, symbol=code, date="")
+    rows = normalize_holdings_frame(frame, "AKShare / 东方财富")
+    report_period = "最新公开报告期"
+    if "季度" in frame.columns and not frame["季度"].dropna().empty:
+        periods = [str(value).strip() for value in frame["季度"].dropna().unique()]
+        report_period = latest_report_period(periods)
+        frame = frame[frame["季度"].astype(str).str.strip() == report_period]
+        rows = normalize_holdings_frame(frame, "AKShare / 东方财富")
+    rows.sort(key=lambda item: item["ratio"], reverse=True)
+    return save_holdings_payload(code, {
+        "fundCode": code,
+        "source": "AKShare / 东方财富",
+        "fetchedAt": datetime.now(timezone.utc).isoformat(),
+        "reportPeriod": report_period,
+        "rows": rows[:10],
+    })
+
+
+def fetch_holdings_sina(code):
+    import pandas as pd
+    import requests
+
+    url = "https://stock.finance.sina.com.cn/fundInfo/view/FundInfo_CGMX.php"
+    response = requests.get(url, params={"symbol": code}, headers={"User-Agent": "Mozilla/5.0"}, timeout=20)
+    response.raise_for_status()
+    tables = pd.read_html(response.content)
+    frame = next((table for table in tables if {"证券代码", "证券简称", "占基金净值比(%)"}.issubset(table.columns)), None)
+    if frame is None:
+        raise ValueError("新浪财经未披露可解析的股票持仓")
+    frame = frame.rename(columns={"证券代码": "股票代码", "证券简称": "股票名称", "占基金净值比(%)": "占净值比例"})
+    rows = normalize_holdings_frame(frame, "新浪财经")
+    rows.sort(key=lambda item: item["ratio"], reverse=True)
+    return save_holdings_payload(code, {
+        "fundCode": code,
+        "source": "新浪财经",
+        "fetchedAt": datetime.now(timezone.utc).isoformat(),
+        "reportPeriod": "最新公开报告期",
+        "rows": rows[:10],
+    })
+
+
+def extract_fund_overview(code):
+    from bs4 import BeautifulSoup
+
+    html = request_eastmoney(f"/jbgk_{code}.html", {})
+    text = re.sub(r"\s+", "", BeautifulSoup(html, features="lxml").get_text(" ", strip=True))
+    if not text:
+        raise ValueError("基金基本概况为空")
+    return text
+
+
+def list_periodic_reports(code):
+    raw = request_host(
+        EASTMONEY_API_HOST,
+        "/f10/JJGG",
+        {
+            "fundcode": code,
+            "pageIndex": "1",
+            "pageSize": "1000",
+            "type": "3",
+            "_": int(datetime.now(timezone.utc).timestamp() * 1000),
+        },
+        referer=f"https://{EASTMONEY_HOST}/jjgg_{code}_3.html",
+    )
+    payload = json.loads(raw.decode("utf-8"))
+    reports = payload.get("Data")
+    if not isinstance(reports, list):
+        raise ValueError("定期报告列表格式无法识别")
+    return sorted(
+        [report for report in reports if report.get("ID") and report.get("TITLE")],
+        key=lambda report: str(report.get("PUBLISHDATE", "")),
+        reverse=True,
+    )
+
+
+def extract_target_etf_from_report(code, report):
+    from io import BytesIO
+    from pypdf import PdfReader
+
+    report_id = report["ID"]
+    pdf = request_host(
+        EASTMONEY_PDF_HOST,
+        f"/pdf/H2_{report_id}_1.pdf",
+        {},
+        referer=f"https://{EASTMONEY_HOST}/jjgg_{code}_3.html",
+    )
+    if not pdf.startswith(b"%PDF"):
+        raise ValueError("定期报告不是可读取的 PDF")
+    reader = PdfReader(BytesIO(pdf))
+    text = "\n".join(page.extract_text() or "" for page in reader.pages)
+    marker = re.search(r"目标基金基本情况", text)
+    if not marker:
+        raise ValueError("报告中未找到目标基金基本情况")
+    section = text[marker.start() : marker.start() + 5000]
+    code_match = re.search(r"基金主代码\s*[:：]?\s*(\d{6})", section)
+    name_match = re.search(r"基金名称\s+(.+?)基金主代码", section, re.S)
+    if not code_match:
+        raise ValueError("报告中未找到目标基金代码")
+    target_code = code_match.group(1)
+    target_name = re.sub(r"\s+", "", name_match.group(1)) if name_match else ""
+    if target_code == code:
+        raise ValueError("报告中的目标基金代码与联接基金自身相同")
+    target_overview = extract_fund_overview(target_code)
+    if "交易型开放式" not in target_overview:
+        raise ValueError(f"目标代码 {target_code} 未通过 ETF 类型校验")
+    return {
+        "isEtfLink": True,
+        "underlyingFundCode": target_code,
+        "underlyingFundName": target_name or target_code,
+        "reportTitle": report.get("TITLE", ""),
+        "reportId": report_id,
+        "reportDate": report.get("PUBLISHDATEDesc", ""),
+    }
+
+
+def extract_fof_holdings_from_report(code, report):
+    from io import BytesIO
+    from pypdf import PdfReader
+
+    pdf = request_host(
+        EASTMONEY_PDF_HOST,
+        f"/pdf/H2_{report['ID']}_1.pdf",
+        {},
+        referer=f"https://{EASTMONEY_HOST}/jjgg_{code}_3.html",
+    )
+    if not pdf.startswith(b"%PDF"):
+        raise ValueError("定期报告不是可读取的 PDF")
+    text = "\n".join(page.extract_text() or "" for page in PdfReader(BytesIO(pdf)).pages)
+    marker = re.search(r"3\.9\s*报告期末[^\n]*基金投资明细", text)
+    if not marker:
+        raise ValueError("报告中未找到 FOF 基金投资明细")
+    end_candidates = [text.find("3.10", marker.end()), text.find("§4", marker.end())]
+    ends = [position for position in end_candidates if position >= 0]
+    section = text[marker.start() : min(ends) if ends else len(text)]
+    anchors = list(re.finditer(r"(?m)^\s*(\d{1,2})\s*(?=\n|\s+[A-Z])", section))
+    rows = []
+    categories = "股票型|债券型|混合型|货币型|指数型|商品型|另类投资型"
+    for index, anchor in enumerate(anchors):
+        segment = section[anchor.end() : anchors[index + 1].start() if index + 1 < len(anchors) else len(section)]
+        category_match = re.search(rf"({categories})", segment)
+        if not category_match:
+            continue
+        name = re.sub(r"\s+", " ", segment[: category_match.start()]).strip()
+        numbers = re.findall(r"(?<![A-Za-z])\d[\d,]*\.\d+", segment)
+        if not name or len(numbers) < 2:
+            continue
+        rows.append({
+            "code": "",
+            "name": name,
+            "ratio": number_or_none(numbers[-1]),
+            "shares": None,
+            "marketValue": number_or_none(numbers[-2]),
+            "category": f"基金持仓 · {category_match.group(1)}",
+        })
+    if not rows:
+        raise ValueError("FOF 报告中未找到可解析的基金投资行")
+    report_period = re.search(r"20\d{2}年第[1-4]季度报告|20\d{2}年年度报告", report["TITLE"])
+    return save_holdings_payload(code, {
+        "fundCode": code,
+        "source": "东方财富 / 基金定期报告",
+        "fetchedAt": datetime.now(timezone.utc).isoformat(),
+        "reportPeriod": report_period.group(0) if report_period else report.get("PUBLISHDATEDesc", "最新公开报告期"),
+        "holdingType": "fof",
+        "rows": rows[:10],
+    })
+
+
+def fetch_fof_holdings(code):
+    overview = extract_fund_overview(code)
+    if "FOF" not in overview:
+        raise ValueError("该基金不是 FOF")
+    errors = []
+    for report in list_periodic_reports(code)[:8]:
+        try:
+            return extract_fof_holdings_from_report(code, report)
+        except Exception as error:
+            errors.append(str(error))
+    raise RuntimeError("无法从最近定期报告提取 FOF 持仓：" + "；".join(errors[-3:]))
+
+
+def discover_underlying_etf(code):
+    cached = read_discovery_cache(code)
+    if cached and discovery_cache_is_fresh(cached):
+        return cached if cached.get("isEtfLink") else None
+
+    overview = extract_fund_overview(code)
+    if "ETF联接" not in overview and "ETF发起式联接" not in overview:
+        payload = save_discovery_payload(code, {
+            "fundCode": code,
+            "isEtfLink": False,
+            "version": DISCOVERY_CACHE_VERSION,
+            "fetchedAt": datetime.now(timezone.utc).isoformat(),
+        })
+        return None
+
+    reports = list_periodic_reports(code)
+    errors = []
+    for report in reports[:8]:
+        try:
+            payload = extract_target_etf_from_report(code, report)
+            payload["fundCode"] = code
+            payload["version"] = DISCOVERY_CACHE_VERSION
+            payload["fetchedAt"] = datetime.now(timezone.utc).isoformat()
+            return save_discovery_payload(code, payload)
+        except Exception as error:
+            errors.append(str(error))
+    raise RuntimeError("无法从最近定期报告确认目标 ETF：" + "；".join(errors[-3:]))
+
+
+def fetch_holdings(code):
+    errors = []
+    try:
+        underlying = discover_underlying_etf(code)
+    except Exception as error:
+        underlying = None
+        errors.append(f"自动识别目标 ETF: {error}")
+    if underlying:
+        try:
+            underlying_code = underlying["underlyingFundCode"]
+            underlying_name = underlying["underlyingFundName"]
+            payload = fetch_holdings_eastmoney_direct(underlying_code)
+            payload.update({
+                "fundCode": code,
+                "holdingType": "underlying-etf",
+                "underlyingFundCode": underlying_code,
+                "underlyingFundName": underlying_name,
+                "source": f"东方财富 · 底层 ETF {underlying_code}",
+            })
+            return save_holdings_payload(code, payload)
+        except Exception as error:
+            errors.append(f"底层 ETF {underlying_code}: {error}")
+    try:
+        return fetch_fof_holdings(code)
+    except Exception as error:
+        errors.append(f"FOF 报告解析: {error}")
+    for fetcher in (fetch_holdings_eastmoney_direct, fetch_holdings_akshare, fetch_holdings_sina):
+        try:
+            return fetcher(code)
+        except Exception as error:
+            errors.append(f"{fetcher.__name__}: {error}")
+    raise RuntimeError("；".join(errors))
+
+
+def get_holdings(code, force_refresh=False):
+    if DEMO:
+        return {"code": code, "holdings": [], "source": "虚构离线样本"}
+    cached = read_holdings_cache(code)
+    if cached and not force_refresh and holdings_cache_is_fresh(cached):
+        return cached
+    try:
+        return fetch_holdings(code)
+    except Exception as error:
+        if cached:
+            cached["warning"] = f"更新失败，正在使用缓存数据：{error}"
+            return cached
+        raise
+
+
+def get_history(code, force_refresh=False):
+    cached = read_cache(code)
+    if DEMO:
+        return cached
+    if cached and not force_refresh:
+        if cache_is_fresh(cached):
+            return with_cache_status(cached, "fresh")
+        scheduled = schedule_history_refresh(code)
+        refresh_state = history_refresh_state(code)
+        status = refresh_state.get("status") if scheduled or refresh_state["refreshing"] else "stale"
+        status = status or "queued"
+        return with_cache_status(cached, status, refresh_state)
+    try:
+        _refresh_history_isolated(code)
+        refreshed = read_cache(code)
+        if not refreshed:
+            raise RuntimeError("刷新进程未生成历史净值缓存")
+        return with_cache_status(refreshed, "fresh")
+    except Exception as error:
+        if cached:
+            result = with_cache_status(cached, "stale")
+            result["warning"] = f"更新失败，正在使用缓存数据：{error}"
+            result["refreshError"] = str(error)
+            result["refreshFailedAt"] = datetime.now(timezone.utc).isoformat()
+            return result
+        raise
